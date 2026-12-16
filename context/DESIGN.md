@@ -2,7 +2,7 @@
 
 ## Purpose
 
-agri, canola, and dp-inventory each carried copies of the Bun worker plugin and runtime, and the copies drifted: canola missed the `BUN_WORKER_BUILD` hook and the error `name` field. This library holds the one maintained copy. It covers only running and reaching Bun workers; app-specific rendering (Takumi setup, fonts, templates) stays in the apps, and unrelated shared code belongs in its own library.
+agri, canola, and dp-maintenance each carried copies of the Bun worker plugin and runtime, and the copies drifted: canola missed the `BUN_WORKER_BUILD` hook and the error `name` field. This library holds the one maintained copy. It covers only running and reaching Bun workers; app-specific rendering (Takumi setup, fonts, templates) stays in the apps, and unrelated shared code belongs in its own library.
 
 ## Model
 

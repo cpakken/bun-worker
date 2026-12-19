@@ -1,7 +1,7 @@
+import { createWorkerApp, expectedEcho, librarySource, runScript, viteModule } from '@test/worker-app'
 import { expect, test } from 'bun:test'
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { createWorkerApp, expectedEcho, librarySource, runScript, viteModule } from '@test/worker-app'
 
 function buildScript(directory: string, outputDirectory: string, mode: string) {
   return `import { build } from 'vite'
@@ -23,13 +23,7 @@ function runExecutable(executable: string, cwd: string, nodeEnv: string) {
   if (process.platform === 'darwin') {
     expect(Bun.spawnSync(['codesign', '--force', '--sign', '-', executable]).exitCode).toBe(0)
   }
-  return Bun.spawnSync([executable], {
-    cwd,
-    env: { ...process.env, NODE_ENV: nodeEnv },
-    stdout: 'pipe',
-    stderr: 'pipe',
-    timeout: 10_000,
-  })
+  return Bun.spawnSync([executable], { cwd, env: { ...process.env, NODE_ENV: nodeEnv }, stdout: 'pipe', stderr: 'pipe', timeout: 10_000 })
 }
 
 test.each(['production', 'development'])(
@@ -78,10 +72,7 @@ console.log(await runEcho('ping'))
       const deployment = path.join(directory, 'deployment')
       await mkdir(deployment)
       const executable = path.join(deployment, process.platform === 'win32' ? 'echo.exe' : 'echo')
-      const compiled = await Bun.build({
-        entrypoints: [entryFile, stagedWorker],
-        compile: { outfile: executable },
-      })
+      const compiled = await Bun.build({ entrypoints: [entryFile, stagedWorker], compile: { outfile: executable } })
       expect(compiled.success).toBeTrue()
       await rm(outputDirectory, { recursive: true })
       await Promise.all([entryFile, stagedWorker].map((file) => rm(file)))
@@ -121,10 +112,7 @@ console.log(await runEcho('ping'))
     const deployment = path.join(directory, 'deployment')
     await mkdir(deployment)
     const executable = path.join(deployment, process.platform === 'win32' ? 'echo-aot.exe' : 'echo-aot')
-    const compiled = await Bun.build({
-      entrypoints: [entryFile],
-      compile: { outfile: executable, aot: true },
-    })
+    const compiled = await Bun.build({ entrypoints: [entryFile], compile: { outfile: executable, aot: true } })
     expect(compiled.logs).toEqual([])
     expect(compiled.success).toBeTrue()
 

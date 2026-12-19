@@ -6,10 +6,7 @@ type BunWorker = Worker & { ref(): void; unref(): void }
 
 type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void }
 
-type WorkerClient = {
-  proxy: object
-  restart: () => void
-}
+type WorkerClient = { proxy: object; restart: () => void }
 
 // One client per worker module for the whole process. Vite's dev server re-evaluates calling
 // modules after changes and loads this file as more than one module instance, so clients live here.

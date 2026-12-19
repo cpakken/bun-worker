@@ -1,8 +1,8 @@
+import { createFixtureDirectory, librarySource, writeFiles } from '@test/worker-app'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rm } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { createFixtureDirectory, librarySource, writeFiles } from '@test/worker-app'
 import { restartWorkers, workerModule } from './client'
 // eslint-disable-next-line @typescript-eslint/no-deprecated -- keep covering legacy readFileAsset until apps drop it
 import { readFileAsset } from './file-asset'

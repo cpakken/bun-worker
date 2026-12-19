@@ -65,16 +65,7 @@ export { transfer }
 }
 
 export async function runScript(file: string, options: { cwd?: string; env?: Record<string, string> } = {}) {
-  const child = Bun.spawn([process.execPath, file], {
-    cwd: options.cwd,
-    env: { ...process.env, ...options.env },
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
-  const [exitCode, stdout, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-  ])
+  const child = Bun.spawn([process.execPath, file], { cwd: options.cwd, env: { ...process.env, ...options.env }, stdout: 'pipe', stderr: 'pipe' })
+  const [exitCode, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
   return { exitCode, stdout: stdout.trim(), stderr: stderr.trim() }
 }

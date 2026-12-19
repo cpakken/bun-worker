@@ -1,7 +1,7 @@
+import { createWorkerApp, expectedEcho, runScript } from '@test/worker-app'
 import { expect, test } from 'bun:test'
 import { rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { createWorkerApp, expectedEcho, runScript } from '@test/worker-app'
 
 test('scripts run workers without Vite', async () => {
   const directory = await createWorkerApp('script-')
@@ -37,15 +37,8 @@ test('${name}', async () => {
 `
       )
     }
-    const child = Bun.spawn([process.execPath, 'test', '--parallel=2'], {
-      cwd: directory,
-      stdout: 'pipe',
-      stderr: 'pipe',
-    })
-    const [exitCode, output] = await Promise.all([
-      child.exited,
-      new Response(child.stderr).text(),
-    ])
+    const child = Bun.spawn([process.execPath, 'test', '--parallel=2'], { cwd: directory, stdout: 'pipe', stderr: 'pipe' })
+    const [exitCode, output] = await Promise.all([child.exited, new Response(child.stderr).text()])
     expect(output).toContain('2 pass')
     expect(exitCode).toBe(0)
   } finally {

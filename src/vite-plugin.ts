@@ -13,10 +13,7 @@ const builtModuleSpecifier = 'bun-worker/built'
 const builtFile = normalizeSlashes(fileURLToPath(new URL('./built.ts', import.meta.url)))
 const libraryEntries = new Set(['./index.ts', './worker.ts'].map((file) => normalizeSlashes(fileURLToPath(new URL(file, import.meta.url)))))
 
-type EmittedWorker = {
-  name: string
-  referenceId: string
-}
+type EmittedWorker = { name: string; referenceId: string }
 
 type Node = { type: string; start: number; end: number } & Record<string, unknown>
 
@@ -156,11 +153,7 @@ export function bunWorkerPlugin(): { name: 'bun-worker' } {
           .map((worker) => [worker.name, this.getFileName(worker.referenceId)])
       )
 
-      this.emitFile({
-        type: 'asset',
-        fileName: 'bun-workers.json',
-        source: `${JSON.stringify({ version: 1, workers }, null, 2)}\n`,
-      })
+      this.emitFile({ type: 'asset', fileName: 'bun-workers.json', source: `${JSON.stringify({ version: 1, workers }, null, 2)}\n` })
     },
   }
   return plugin
@@ -185,14 +178,7 @@ export function bunWorkerPlugin(): { name: 'bun-worker' } {
         const entryFile = path.join(entryDirectory, workerEntryFileName(name, moduleFile))
         await mkdir(entryDirectory, { recursive: true })
         await Bun.write(entryFile, workerEntrySource(moduleFile))
-        return {
-          name,
-          referenceId: context.emitFile({
-            type: 'asset',
-            name: `${name}.worker.js`,
-            source: await buildWorker(entryFile),
-          }),
-        }
+        return { name, referenceId: context.emitFile({ type: 'asset', name: `${name}.worker.js`, source: await buildWorker(entryFile) }) }
       })()
       workerBuilds.set(moduleFile, workerBuild)
     }
@@ -237,10 +223,7 @@ async function buildWorker(entry: string): Promise<Uint8Array> {
     target: 'bun',
     packages: 'external',
     minify: true,
-    define: {
-      'import.meta.env.DEV': 'false',
-      'process.env.NODE_ENV': JSON.stringify('production'),
-    },
+    define: { 'import.meta.env.DEV': 'false', 'process.env.NODE_ENV': JSON.stringify('production') },
   })
   if (!result.success) {
     throw new Error(`Could not build Bun worker ${entry}:\n${result.logs.map((log) => log.message).join('\n')}`)

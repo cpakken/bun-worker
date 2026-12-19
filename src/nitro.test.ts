@@ -1,8 +1,8 @@
+import { createWorkerApp, expectedEcho, librarySource, runScript } from '@test/worker-app'
 import { expect, test } from 'bun:test'
 import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { createWorkerApp, expectedEcho, librarySource, runScript } from '@test/worker-app'
 
 test('Nitro artifact runs workers outside the repository without installed packages', async () => {
   const source = await createWorkerApp('nitro-build-')
@@ -49,12 +49,7 @@ await builder.buildApp()
     await reservation.stop(true)
     const runningServer = Bun.spawn([process.execPath, '.output/server/index.mjs'], {
       cwd: deployment,
-      env: {
-        ...process.env,
-        NODE_ENV: 'production',
-        NITRO_HOST: '127.0.0.1',
-        NITRO_PORT: String(port),
-      },
+      env: { ...process.env, NODE_ENV: 'production', NITRO_HOST: '127.0.0.1', NITRO_PORT: String(port) },
       stdout: 'ignore',
       stderr: 'pipe',
     })

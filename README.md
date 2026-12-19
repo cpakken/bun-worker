@@ -1,12 +1,6 @@
 # bun-worker
 
-Call a module's exported functions in a Bun worker, the same way on Vite's dev server, in Vite builds, Nitro's Bun preset, bun-single-compile executables, `bun test`, and plain scripts. It's private: apps install it locally.
-
-```json
-"dependencies": { "bun-worker": "file:../../libraries/bun-worker" }
-```
-
-Use `file:`, not `bun link`. A linked package resolves its own imports (`vite`, `nitro`) from outside the app. A `file:` install resolves peers from the app. It's a hard-linked copy, though: after changing the library, run `bun update bun-worker` in each app. That refreshes changed and added files but leaves deleted ones behind, so after the library deletes or renames a file, remove the app's `node_modules/.bun/bun-worker@file*` directory and run `bun install`.
+Call a module's exported functions in a Bun worker, the same way on Vite's dev server, in Vite builds and preview, Nitro's Bun preset, compiled executables (JIT and AOT), `bun test`, and plain scripts. Requires Bun 1.5+.
 
 ## Usage
 
@@ -55,19 +49,20 @@ The calling code goes through Vite; the worker module and everything it imports 
 | Path aliases | `resolve.alias` | tsconfig `paths` |
 | Environment variables | `import.meta.env` | `process.env` or `Bun.env` |
 | File contents as a string | `?raw` | `import text from './file.svg' with { type: 'text' }` |
-| File path (fonts, WASM) | `?url` | `import path from 'pkg/file.wasm' with { type: 'file' }`, read with `readFileAsset` |
+| Binary asset (fonts, WASM) | `?url` | `import bytes from 'pkg/file.wasm' with { type: 'bytes' }` |
 
-Other plugins' transforms and `import.meta.glob` aren't available. TypeScript types an import by its path, not its `with` attribute, so a text import of a file type TypeScript doesn't know needs a declaration such as `declare module '*.svg' { const content: string; export default content }`. Projects that include `vite/client` types already have one for `.svg`.
+Other plugins' transforms and `import.meta.glob` aren't available. TypeScript types an import by its path, not its `with` attribute, so non-code imports need module declarations such as `declare module '*.wasm' { const bytes: Uint8Array; export default bytes }`.
 
-## File assets
-
-`readFileAsset(path, import.meta.url)` from `bun-worker` reads a `with { type: 'file' }` import (fonts, WASM) wherever the worker runs. Nitro output gives these imports paths relative to the module; everywhere else they're absolute.
+`readFileAsset(path, import.meta.url)` is still exported for existing `with { type: 'file' }` callers, but is deprecated in favor of `with { type: 'bytes' }`.
 
 ## Deployment
 
-- **Nitro (Bun preset):** the plugin's Nitro hook packages the workers into the server output. Nothing to configure.
-- **bun-single-compile:** point `application.workers` at the manifest, or the executable starts but every worker call fails:
+- **Vite preview:** works out of the box; the plugin emits a sibling worker copy beside any calling chunk outside the worker's directory.
+- **Nitro (Bun preset):** the plugin's Nitro hook packages the workers into `_ssr/`. Nothing to configure.
+- **Compiled JIT (`bun-single-compile`):** point `application.workers` at the manifest so workers are staged as entrypoints:
 
   ```ts
   application: { kind: 'fetch', entry: 'dist/server/server.js', workers: 'dist/server/bun-workers.json' }
   ```
+
+- **Compiled AOT (`bun compile` / `bun-single-compile --aot`):** works directly from the emitted literal `new Worker(new URL('./<worker-file>', import.meta.url))` and sibling file, with no manifest or worker staging required.

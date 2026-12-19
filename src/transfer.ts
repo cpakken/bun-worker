@@ -12,15 +12,10 @@ export function transfer<Value extends object>(value: Value, transferables: Tran
   return value
 }
 
-/** Transferables marked on top-level call arguments. */
 export function argumentTransfers(args: unknown[]) {
   return args.flatMap((arg) => (isObject(arg) ? (marked.get(arg) ?? []) : []))
 }
 
-/**
- * Prepares a returned value. Marked values keep their transferables; binary results move without
- * a copy unless they share their buffer with other data, which is copied instead.
- */
 export function prepareResult(value: unknown): { value: unknown; transfer: Transferable[] } {
   const transfers = isObject(value) ? marked.get(value) : undefined
   if (transfers) return { value, transfer: transfers }
@@ -32,6 +27,7 @@ export function prepareResult(value: unknown): { value: unknown; transfer: Trans
     return { value, transfer: [value.buffer] }
   }
   if (value instanceof DataView) return { value, transfer: [] }
+  // Views sharing a larger buffer (e.g. WASM memory) must be copied so transfer won't detach it.
   const copy = (value as Uint8Array).slice()
   return { value: copy, transfer: [copy.buffer] }
 }

@@ -1,0 +1,32 @@
+[fmt]
+printWidth = 160
+objectWrap = "collapse"
+semi = false
+singleQuote = true
+trailingComma = "es5"
+ignorePatterns = ["*.md", ".agents/"]
+
+[fmt.sortImports]
+groups = [
+  "type-import",
+  ["value-builtin", "value-external"],
+  "type-internal",
+  "value-internal",
+  ["type-parent", "type-sibling", "type-index"],
+  ["value-parent", "value-sibling", "value-index"],
+  "unknown",
+]
+newlinesBetween = false
+
+[lint]
+ignorePatterns = ["*.d.ts"]
+
+[lint.rules]
+"no-unused-vars" = ["error", { argsIgnorePattern = "^_", varsIgnorePattern = "^_", caughtErrorsIgnorePattern = "^_" }]
+"@typescript-eslint/no-deprecated" = "error"
+"@typescript-eslint/no-floating-promises" = "error"
+"@typescript-eslint/no-array-delete" = "error"
+"@typescript-eslint/no-for-in-array" = "error"
+"@typescript-eslint/no-implied-eval" = "error"
+"@typescript-eslint/no-unsafe-unary-minus" = "error"
+"@typescript-eslint/no-duplicate-type-constituents" = "error"

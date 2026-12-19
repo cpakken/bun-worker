@@ -1,17 +1,13 @@
-import { existsSync } from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { SerializedError, WorkerCall, WorkerReply } from './protocol'
 import { argumentTransfers } from './transfer'
 
-/** Bun's Worker can stop holding the process open while idle. */
+// DOM's Worker type omits Bun's ref/unref methods; keep this narrow so DOM-enabled apps type-check cleanly.
 type BunWorker = Worker & { ref(): void; unref(): void }
 
 type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void }
 
 type WorkerClient = {
   proxy: object
-  /** Replaces the worker once no calls are pending, so the next call loads fresh code. */
   restart: () => void
 }
 
@@ -21,25 +17,12 @@ const clientsKey: unique symbol = Symbol.for('bun-worker.clients')
 const processState = globalThis as { [clientsKey]?: Map<string, WorkerClient> }
 const clients = (processState[clientsKey] ??= new Map())
 
-/** Returns the call proxy for a worker, creating its client on first use. */
 export function workerModule(key: string, name: string, createWorker: () => Worker) {
   let client = clients.get(key)
   if (!client) clients.set(key, (client = createClient(name, createWorker)))
   return client.proxy
 }
 
-/**
- * Locates a built worker. The bundler's path is relative to the calling module, but Nitro and
- * standalone compilers move the output: they place workers beside the server modules, which
- * changes the relative path for modules that weren't already there (such as the server entry).
- */
-export function builtWorkerUrl(relativePath: string, moduleUrl: string) {
-  const bundled = new URL(relativePath, moduleUrl)
-  if (existsSync(fileURLToPath(bundled))) return bundled.href
-  return new URL(path.basename(relativePath), moduleUrl).href
-}
-
-/** Restarts every worker; the dev server calls this when source files change. */
 export function restartWorkers() {
   for (const client of clients.values()) client.restart()
 }

@@ -1,8 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rm } from 'node:fs/promises'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { createFixtureDirectory, librarySource, writeFiles } from '@test/worker-app'
 import { restartWorkers, workerModule } from './client'
+// eslint-disable-next-line @typescript-eslint/no-deprecated -- keep covering legacy readFileAsset until apps drop it
+import { readFileAsset } from './file-asset'
 import { transfer } from './transfer'
 
 type Fixture = {
@@ -124,5 +127,15 @@ describe('worker modules', () => {
     const broken = workerModule('broken', 'broken', () => new Worker(entry)) as Fixture
     expect(await rejection(broken.count())).toBe('Module failed to load.')
     expect(await rejection(broken.count())).toBe('Module failed to load.')
+  })
+
+  test('readFileAsset resolves absolute and module-relative paths', async () => {
+    const assetFile = path.join(directory, 'asset.txt')
+    await writeFiles(directory, { 'asset.txt': 'hello asset' })
+    const moduleUrl = pathToFileURL(path.join(directory, 'entry.ts')).href
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- legacy compatibility check
+    expect(new TextDecoder().decode(await readFileAsset(assetFile, moduleUrl))).toBe('hello asset')
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- legacy compatibility check
+    expect(new TextDecoder().decode(await readFileAsset('./asset.txt', moduleUrl))).toBe('hello asset')
   })
 })

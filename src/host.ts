@@ -3,10 +3,7 @@ import { prepareResult } from './transfer'
 
 declare const self: Worker
 
-/**
- * Serves a module's exported functions, one call at a time. The listener is attached before the
- * module loads, so calls sent while it initializes (such as WASM setup) wait instead of being lost.
- */
+// Attach the listener before loading the module so calls sent during init (e.g. WASM setup) wait.
 export function serve(loadModule: () => Promise<Record<string, unknown>>) {
   const loadedModule = loadModule()
   // A load failure rejects each call below; don't also report it as unhandled.

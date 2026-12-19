@@ -1,18 +1,22 @@
 {
   "name": "bun-worker",
-  "version": "0.0.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Run server code in Bun workers across Vite builds, Nitro, and bun-single-compile executables.",
   "type": "module",
+  "engines": {
+    "bun": ">=1.5.0"
+  },
   "exports": {
     ".": "./src/index.ts",
+    "./built": "./src/built.ts",
     "./vite": "./src/vite-plugin.ts"
   },
   "scripts": {
     "test:ai": "AGENT=1 bun test --parallel=6 --pass-with-no-tests",
-    "typecheck": "tsc --noEmit --pretty false",
-    "lint": "oxlint --format=agent --quiet",
-    "format": "oxfmt"
+    "typecheck": "bun check -i --pretty false",
+    "lint": "bun lint --format=agent --quiet",
+    "format": "bun fmt"
   },
   "peerDependencies": {
     "nitro": ">=3.0.0-0",
@@ -24,11 +28,8 @@
     }
   },
   "devDependencies": {
-    "@types/bun": "^1.4.2",
-    "nitro": "3.0.260903-beta",
-    "oxfmt": "^0.70.0",
-    "oxlint": "^1.85.0",
-    "oxlint-tsgolint": "^7.0.2002",
+    "@types/bun": "^1.5.0",
+    "nitro": "3.0.261103-rc",
     "typescript": "^7.0.2"
   }
 }

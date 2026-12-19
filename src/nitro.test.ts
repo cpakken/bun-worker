@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { createWorkerApp, expectedEcho, librarySource } from '@test/worker-app'
+import { createWorkerApp, expectedEcho, librarySource, runScript } from '@test/worker-app'
 
 test('Nitro artifact runs workers outside the repository without installed packages', async () => {
   const source = await createWorkerApp('nitro-build-')
@@ -39,16 +39,8 @@ const builder = await createBuilder({
 await builder.buildApp()
 `
     )
-    const build = Bun.spawn([process.execPath, buildFile], {
-      env: { ...process.env, NODE_ENV: 'production' },
-      stdout: 'ignore',
-      stderr: 'pipe',
-    })
-    const [buildExit, buildErrors] = await Promise.all([
-      build.exited,
-      new Response(build.stderr).text(),
-    ])
-    if (buildExit !== 0) throw new Error(buildErrors)
+    const build = await runScript(buildFile, { env: { NODE_ENV: 'production' } })
+    if (build.exitCode !== 0) throw new Error(build.stderr)
     await cp(path.join(source, '.output'), path.join(deployment, '.output'), { recursive: true })
     await rm(source, { recursive: true, force: true })
 
@@ -84,8 +76,6 @@ await builder.buildApp()
     // The disposable server owns a persistent worker; stop both after verification.
     server?.kill('SIGKILL')
     if (server) await server.exited
-    await Promise.all(
-      [source, deployment].map((directory) => rm(directory, { recursive: true, force: true }))
-    )
+    await Promise.all([source, deployment].map((directory) => rm(directory, { recursive: true, force: true })))
   }
 }, 30_000)

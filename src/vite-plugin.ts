@@ -7,9 +7,11 @@ import { restartWorkers } from './client.ts'
 import { toWorkerName, workerEntryFileName, workerEntrySource } from './entry.ts'
 import { bundleNitroBunWorkers } from './nitro.ts'
 
-const libraryEntries = new Set(
-  ['./index.ts', './worker.ts'].map((file) => fileURLToPath(new URL(file, import.meta.url)))
-)
+const normalizeSlashes = (file: string) => file.replaceAll('\\', '/')
+
+const builtModuleSpecifier = 'bun-worker/built'
+const builtFile = normalizeSlashes(fileURLToPath(new URL('./built.ts', import.meta.url)))
+const libraryEntries = new Set(['./index.ts', './worker.ts'].map((file) => normalizeSlashes(fileURLToPath(new URL(file, import.meta.url)))))
 
 type EmittedWorker = {
   name: string
@@ -20,9 +22,10 @@ type Node = { type: string; start: number; end: number } & Record<string, unknow
 
 /**
  * Builds the workers that server code creates with `worker(new URL('./module.ts', import.meta.url))`.
- * Server builds bundle each module as an asset, point the call at it, and emit `bun-workers.json`
- * so standalone compilers can register the files as worker entrypoints. The dev server needs no
- * transform: it restarts workers after source changes.
+ * Server builds bundle each module as an asset, rewrite the call to a static sibling-relative
+ * `new Worker(new URL('./<worker>', import.meta.url))` so Vite preview, Nitro, JIT, and AOT
+ * compilers all resolve it without probing, and emit `bun-workers.json` for Nitro and JIT staging.
+ * The dev server needs no transform: it restarts workers after source changes.
  *
  * The return type names only the plugin, so an app checks it against its own Vite: the library's
  * Vite and Nitro types never meet the app's, even when their versions differ.
@@ -31,9 +34,11 @@ export function bunWorkerPlugin(): { name: 'bun-worker' } {
   const emittedWorkers = new Map<string, EmittedWorker>()
   const workerBuilds = new Map<string, Promise<EmittedWorker>>()
   const workerNameOwners = new Map<string, string>()
+  const workerReferenceIds = new Set<string>()
   let entryDirectory = ''
 
-  const plugin: Plugin & { nitro: NitroModule } & { name: 'bun-worker' } = {
+  // Nitro adds its own `nitro` field to Vite's Plugin type in the app; drop it so only this library's copy applies.
+  const plugin: Omit<Plugin, 'nitro'> & { nitro: NitroModule } & { name: 'bun-worker' } = {
     name: 'bun-worker',
     nitro: {
       setup(nitro) {
@@ -52,7 +57,7 @@ export function bunWorkerPlugin(): { name: 'bun-worker' } {
     configureServer(server) {
       // Worker code runs outside Vite's module graph, so any source change restarts the workers.
       server.watcher.on('all', (_event, file) => {
-        if (!file.includes(`${path.sep}node_modules${path.sep}`)) restartWorkers()
+        if (!/[\\/]node_modules[\\/]/.test(file)) restartWorkers()
       })
     },
     buildStart() {
@@ -60,6 +65,12 @@ export function bunWorkerPlugin(): { name: 'bun-worker' } {
       emittedWorkers.clear()
       workerBuilds.clear()
       workerNameOwners.clear()
+      workerReferenceIds.clear()
+    },
+    async resolveId(source, importer) {
+      if (source !== builtModuleSpecifier) return
+      // Fall back to the local source file when `bun-worker` isn't installed in node_modules (e.g. library tests).
+      return (await this.resolve(source, importer, { skipSelf: true })) ?? builtFile
     },
     async transform(code, id) {
       if (this.environment.name !== 'ssr' || this.environment.mode !== 'build') return
@@ -70,7 +81,8 @@ export function bunWorkerPlugin(): { name: 'bun-worker' } {
       for (const statement of program.body as Node[]) {
         if (statement.type !== 'ImportDeclaration') continue
         const source = (statement.source as { value: string }).value
-        if (source !== 'bun-worker' && !libraryEntries.has((await this.resolve(source, id))?.id ?? '')) {
+        const resolvedId = source === 'bun-worker' ? undefined : (await this.resolve(source, id))?.id
+        if (source !== 'bun-worker' && (!resolvedId || !libraryEntries.has(normalizeSlashes(resolvedId)))) {
           continue
         }
         for (const specifier of statement.specifiers as Node[]) {
@@ -89,40 +101,54 @@ export function bunWorkerPlugin(): { name: 'bun-worker' } {
           calls.push(node)
         }
       })
+      if (calls.length === 0) return
 
       let transformed = code
       for (const call of calls.toSorted((left, right) => right.start - left.start)) {
         const argument = (call.arguments as Node[])[0]
         const moduleSource = argument && moduleUrlSource(argument)
         if (!argument || moduleSource === undefined) {
-          this.error(
-            `worker() in ${id} must be called with new URL('./module.ts', import.meta.url) written directly, so the build can find the module.`
-          )
+          this.error(`worker() in ${id} must be called with new URL('./module.ts', import.meta.url) written directly, so the build can find the module.`)
         }
         const resolved = await this.resolve(moduleSource, id)
         if (!resolved) this.error(`Could not resolve Bun worker module ${moduleSource} from ${id}.`)
 
         const worker = await emitWorker(this, resolved.id)
-        const reference = `{ [Symbol.for("bun-worker.built")]: { name: ${JSON.stringify(worker.name)}, path: import.meta.ROLLUP_FILE_URL_${worker.referenceId}, from: import.meta.url } }`
-        transformed = transformed.slice(0, argument.start) + reference + transformed.slice(argument.end)
+        const name = JSON.stringify(worker.name)
+        // A literal `new Worker(new URL('./file', import.meta.url))` lets AOT compilers follow it directly.
+        const replacement = `__bunWorkerBuilt(${name}, () => new Worker(new URL(import.meta.ROLLUP_FILE_URL_${worker.referenceId}, import.meta.url), { name: ${name} }))`
+        transformed = transformed.slice(0, call.start) + replacement + transformed.slice(call.end)
       }
+      transformed = `${transformed}\nimport { builtWorker as __bunWorkerBuilt } from ${JSON.stringify(builtModuleSpecifier)};\n`
       return { code: transformed, map: null }
     },
     resolveFileUrl: {
       // Ahead of Vite's asset handling, which would render a public /assets/ URL.
       order: 'pre',
-      handler({ referenceId, relativePath }) {
-        const isWorker = Array.from(emittedWorkers.values()).some(
-          (worker) => worker.referenceId === referenceId
-        )
-        if (!isWorker) return
+      handler({ referenceId, fileName }) {
+        if (!workerReferenceIds.has(referenceId)) return
 
-        return JSON.stringify(relativePath)
+        // Always a sibling of the chunk that starts it; generateBundle adds a copy when it isn't one.
+        return JSON.stringify(`./${path.posix.basename(fileName)}`)
       },
     },
-    generateBundle() {
+    generateBundle(_options, bundle) {
       if (this.environment.name !== 'ssr' || this.environment.mode !== 'build') return
       if (emittedWorkers.size === 0) return
+
+      for (const worker of emittedWorkers.values()) {
+        const fileName = this.getFileName(worker.referenceId)
+        const baseName = path.posix.basename(fileName)
+        const asset = bundle[fileName]
+        if (asset?.type !== 'asset') continue
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type !== 'chunk' || !chunk.code.includes(`./${baseName}`)) continue
+          const sibling = path.posix.join(path.posix.dirname(chunk.fileName), baseName)
+          if (sibling !== fileName && !bundle[sibling]) {
+            this.emitFile({ type: 'asset', fileName: sibling, source: asset.source })
+          }
+        }
+      }
 
       const workers = Object.fromEntries(
         Array.from(emittedWorkers.values())
@@ -172,11 +198,11 @@ export function bunWorkerPlugin(): { name: 'bun-worker' } {
     }
     const worker = await workerBuild
     emittedWorkers.set(moduleFile, worker)
+    workerReferenceIds.add(worker.referenceId)
     return worker
   }
 }
 
-/** The path in `new URL('<path>', import.meta.url)`, or undefined for any other expression. */
 function moduleUrlSource(node: Node): string | undefined {
   const callee = node.callee as Node | undefined
   const [pathArgument, baseArgument] = (node.arguments ?? []) as Node[]
@@ -217,17 +243,13 @@ async function buildWorker(entry: string): Promise<Uint8Array> {
     },
   })
   if (!result.success) {
-    throw new Error(
-      `Could not build Bun worker ${entry}:\n${result.logs.map((log) => log.message).join('\n')}`
-    )
+    throw new Error(`Could not build Bun worker ${entry}:\n${result.logs.map((log) => log.message).join('\n')}`)
   }
 
   const outputs = result.outputs.filter((output) => output.kind !== 'sourcemap')
   const workerOutput = outputs.find((output) => output.kind === 'entry-point')
   if (!workerOutput || outputs.length !== 1) {
-    throw new Error(
-      `Bun worker build must produce a single file: ${entry} produced ${outputs.map((output) => output.path).join(', ')}`
-    )
+    throw new Error(`Bun worker build must produce a single file: ${entry} produced ${outputs.map((output) => output.path).join(', ')}`)
   }
 
   return new Uint8Array(await workerOutput.arrayBuffer())

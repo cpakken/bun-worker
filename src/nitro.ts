@@ -1,7 +1,12 @@
-import type { Nitro } from 'nitro/types'
 import path from 'node:path'
 
-export async function bundleNitroBunWorkers(nitro: Nitro) {
+// Structural subset of Nitro's runtime object so apps without `nitro` installed still typecheck.
+export interface NitroLike {
+  options: { preset?: string; buildDir: string; output: { serverDir: string } }
+  hooks: { hook(name: 'compiled', callback: () => Promise<void> | void): unknown }
+}
+
+export async function bundleNitroBunWorkers(nitro: NitroLike) {
   const ssrDirectory = path.join(nitro.options.buildDir, 'vite/services/ssr')
   const manifest = (await Bun.file(path.join(ssrDirectory, 'bun-workers.json')).json()) as { workers: Record<string, string> }
   const result = await Bun.build({

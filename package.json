@@ -1,6 +1,6 @@
 {
   "name": "bun-worker",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Run server code in Bun workers across Vite builds, Nitro, and bun-single-compile executables.",
   "type": "module",

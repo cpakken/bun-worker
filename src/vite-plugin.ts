@@ -1,11 +1,10 @@
-import type { NitroModule } from 'nitro/types'
 import type { Plugin } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { restartWorkers } from './client.ts'
 import { toWorkerName, workerEntryFileName, workerEntrySource } from './entry.ts'
-import { bundleNitroBunWorkers } from './nitro.ts'
+import { bundleNitroBunWorkers, type NitroLike } from './nitro.ts'
 
 const normalizeSlashes = (file: string) => file.replaceAll('\\', '/')
 
@@ -34,8 +33,8 @@ export function bunWorkerPlugin(): { name: 'bun-worker' } {
   const workerReferenceIds = new Set<string>()
   let entryDirectory = ''
 
-  // Nitro adds its own `nitro` field to Vite's Plugin type in the app; drop it so only this library's copy applies.
-  const plugin: Omit<Plugin, 'nitro'> & { nitro: NitroModule } & { name: 'bun-worker' } = {
+  // Nitro augments Vite's Plugin type in apps that install it; drop it so this structural shape applies everywhere.
+  const plugin: Omit<Plugin, 'nitro'> & { nitro: { setup(nitro: NitroLike): void } } & { name: 'bun-worker' } = {
     name: 'bun-worker',
     nitro: {
       setup(nitro) {
